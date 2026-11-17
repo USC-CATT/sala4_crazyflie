@@ -37,8 +37,10 @@ URI options (query string, all optional):
       kf=          motorConstant from the SDF   (default 1.28192e-08)
       omega_hover= rotor speed that hovers the model; default sqrt(m*g/(4*kf))
       hover_cmd=   controller hover thrust command    (default 36000)
-      pwm_model=   'quadratic' (default) or 'cubic': how the script maps thrust
-                   to PWM; must match the script's compensation
+      pwm_model=   'quadratic' (default), 'cubic', 'linear' or 'direct': how the
+                   script maps thrust to PWM; must match the script's
+                   compensation (see pwm_models.py)
+      omega_max=   only for pwm_model=direct: rad/s at PWM 65535 (default 26180)
       motor_map=   Gazebo rotor index for M1..M4      (default 0,1,2,3)
       wait=        seconds to wait for the first odometry (default 10)
       state_hz=    rate at which log blocks containing stateEstimate./gyro.
@@ -345,6 +347,7 @@ class RosBackend:
             imu_topic=cfg.get("imu"),
             twist_in_body=cfg.get("twist", "body") != "world",
             pwm_model=cfg.get("pwm_model", "quadratic"),
+            omega_max=float(cfg.get("omega_max", 26180)),
             motor_map=[int(i) for i in cfg.get("motor_map", "0,1,2,3").split(",")],
         )
         self._link.start()

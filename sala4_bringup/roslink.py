@@ -32,14 +32,7 @@ from rclpy.qos import qos_profile_sensor_data
 from rosidl_runtime_py.utilities import get_message
 from sensor_msgs.msg import Imu
 
-UINT16_MAX = 65535.0
-THRUST_MAX = 0.2
-SUPPLY_V = 4.2
-# Same voltage -> thrust polynomial the script uses for battery compensation.
-V0 = -0.014058926705279723
-V1 = 0.04265273261724981
-V2 = 0.0018327760144017432
-V3 = 0.0020576974784587178
+from pwm_models import DRIVER_MODELS, pwm_to_omega
 
 PITCH_SIGN = -1.0  # Crazyflie stateEstimate.pitch is inverted
 
@@ -84,7 +77,8 @@ class RosLink:
         twist_in_body: bool = True,
         motor_map: Sequence[int] = (0, 1, 2, 3),
         vbat: float = 4.2,
-        pwm_model: str = "cubic",
+        pwm_model: str = "quadratic",
+        omega_max: float = 26180.0,
         node_name: str = "host_pid_link",
     ):
         """
@@ -100,10 +94,16 @@ class RosLink:
                      "quadratic": thrust = THRUST_MAX/SUPPLY_V^2 * v^2
                                   (v = PWM/65535*SUPPLY_V)
                      "cubic":     the Crazyflie voltage->thrust polynomial
+                     "linear":    thrust proportional to PWM (no compensation)
+                     "direct":    omega = PWM/65535 * omega_max (old MotorRaw
+                                  scaling; ignores the thrust model)
+                     See pwm_models.py.
+        omega_max:   only used by "direct"
         """
-        if pwm_model not in ("quadratic", "cubic","other"):
-            raise ValueError("pwm_model must be 'quadratic' or 'cubic' or 'other' ")
+        if pwm_model not in DRIVER_MODELS:
+            raise ValueError(f"pwm_model must be one of {DRIVER_MODELS}")
         self.pwm_model = pwm_model
+        self.omega_max = float(omega_max)
         self.on_state = on_state
         self.twist_in_body = twist_in_body
         self.omega_hover = float(omega_hover)
@@ -187,22 +187,9 @@ class RosLink:
 
     # ---- motors out -----------------------------------------------------
     def _pwm_to_omega(self, pwm: float) -> float:
-        if pwm <= 0.0:
-            return 0.0
-        v = min(pwm, UINT16_MAX) / UINT16_MAX * SUPPLY_V
-        if self.pwm_model == "quadratic":
-            thrust = THRUST_MAX / (SUPPLY_V * SUPPLY_V) * v * v
-        elif self.pwm_model == "other":
-            thrust = -0.56*v**3 + 0.43*v**2 -0.056*v
-        else:
-            thrust = V0 + v * (V1 + v * (V2 + v * V3))
-        if thrust <= 0.0:
-            return 0.0
-        # The script's battery compensator targets thrust = cmd/65535*THRUST_MAX,
-        # so this recovers the original (pre-compensation) thrust command.
-        cmd_equiv = thrust / THRUST_MAX * UINT16_MAX
-        # Rotor thrust ~ omega^2, anchored so hover_cmd -> omega_hover.
-        return self.omega_hover * math.sqrt(cmd_equiv / self.hover_cmd)
+        return pwm_to_omega(
+            pwm, self.pwm_model, self.omega_hover, self.hover_cmd, self.omega_max
+        )
 
     def send_motor_raw(self, m1, m2, m3, m4):
         omegas = [self._pwm_to_omega(float(m)) for m in (m1, m2, m3, m4)]
