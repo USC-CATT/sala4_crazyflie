@@ -98,3 +98,14 @@
 ## Andrew's Log 11/4/2026
 - made the driver for augmented so have to adapt to new host and make the driver more generalized `rosdriver.py`
 - sampling rate for the driver and the controller are off and need to change the driver to either have a changeable rate make it equal to controller `rosdriver.py` and `host_pwm_position.py`
+
+## Andrew's log 11/9/2026
+- fixed so that can fly and can simulate drone path deciding how to change drone
+- logging for the actual drone to be done so that we can make correct adjustments to simulation
+
+## Andrew's Log 11/30/2026
+- simulated drone has a slower response time to x and y position set points/ velocity
+- there is about a 1 second delay in those axis from actual drone
+- speed ups for the simulation can help make speed ups for the actual system and drone
+- but there is less variance in the y as well with 4 cm in actual drone and 1cm in simulated drone
+- working on spining up multiple simulation so that we can tune the simulated drone such that it models the real world acurately
